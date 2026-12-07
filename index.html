@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f1115" />
+  <title>Disco de freno 3D</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f1115;
+      color: #e8eaed;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      touch-action: none;
+    }
+    #canvas-container {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      touch-action: none;
+    }
+
+    .panel {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      background: rgba(20, 22, 28, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 14px 16px;
+      width: min(280px, calc(100vw - 24px));
+      max-height: calc(100vh - 80px);
+      overflow-y: auto;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+      z-index: 10;
+      touch-action: auto;
+    }
+    .panel h1 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .panel p { font-size: 11px; color: #9aa0a6; margin-bottom: 8px; line-height: 1.4; }
+    .credit { font-size: 10px; color: #7a8088; margin-bottom: 12px; line-height: 1.35; }
+    .credit a { color: #8ab4f8; text-decoration: none; }
+
+    .control {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 12px;
+      gap: 8px;
+    }
+    .control label { color: #c4c7cc; flex-shrink: 0; }
+    input[type="range"] {
+      flex: 1;
+      max-width: 120px;
+      accent-color: #5b8def;
+      height: 28px;
+    }
+    .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+    button {
+      flex: 1;
+      background: #2a2f3a;
+      color: #e8eaed;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px;
+      padding: 10px 0;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      min-height: 40px;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    button:active { background: #3a4050; }
+    button.active { background: #3b6fd9; border-color: #5b8def; }
+
+    .hint {
+      position: absolute;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(20, 22, 28, 0.88);
+      padding: 8px 14px;
+      border-radius: 20px;
+      font-size: 11px;
+      color: #9aa0a6;
+      border: 1px solid rgba(255,255,255,0.06);
+      z-index: 10;
+      white-space: nowrap;
+      max-width: calc(100vw - 24px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+
+    #loader {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: #0f1115;
+      z-index: 20;
+      transition: opacity 0.3s;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid rgba(255,255,255,0.12);
+      border-top-color: #5b8def;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loader-msg { font-size: 13px; color: #9aa0a6; text-align: center; padding: 0 16px; }
+
+    #error-box {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: #0f1115;
+      z-index: 30;
+      padding: 24px 18px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: auto;
+    }
+    #error-box.visible { display: block; }
+    #error-box h2 { font-size: 17px; margin-bottom: 10px; color: #f28b82; }
+    #error-box p { font-size: 14px; line-height: 1.5; color: #c4c7cc; margin-bottom: 10px; }
+    #error-box code {
+      background: #1a1d24;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      display: block;
+      margin: 10px 0;
+      overflow-x: auto;
+      color: #e8eaed;
+      word-break: break-all;
+    }
+    #error-box ol { margin: 10px 0 10px 18px; color: #c4c7cc; font-size: 14px; line-height: 1.55; }
+
+    @media (max-width: 480px) {
+      .panel { width: calc(100vw - 24px); max-width: 320px; }
+      .hint { font-size: 10px; padding: 6px 12px; }
+    }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="loader">
+    <div class="spinner"></div>
+    <div id="loader-msg">Cargando modelo 3D…</div>
+  </div>
+
+  <div id="error-box">
+    <h2>No se pudo cargar</h2>
+    <p id="error-detail"></p>
+    <p><strong>Importante:</strong> no abras el archivo HTML directo en el teléfono. Tiene que servirse por HTTP.</p>
+    <p>En el ordenador, dentro de la carpeta de la demo:</p>
+    <code>python3 -m http.server 8080</code>
+    <p>Luego en el móvil (misma Wi‑Fi) abre:</p>
+    <code>http://IP-DEL-PC:8080</code>
+    <p>Sustituye IP-DEL-PC por la IP local del PC (ej. 192.168.1.20).</p>
+  </div>
+
+  <div class="panel">
+    <h1>Disco de freno 3D</h1>
+    <p>Modelo real: disco perforado 380 mm + pinza de 6 pistones + cubo.</p>
+    <div class="credit">
+      “Big Brake Kit” · <a href="https://vinish.dev/free-3d-models/car-parts" target="_blank" rel="noopener">vinish.dev</a> · CC BY 4.0
+    </div>
+
+    <div class="control">
+      <label>Rotación</label>
+      <button id="btn-auto" class="active" type="button" style="flex:0 0 auto; padding:8px 14px; min-height:36px;">ON</button>
+    </div>
+
+    <div class="control">
+      <label>Velocidad</label>
+      <input type="range" id="speed" min="0" max="2.5" step="0.1" value="0.5" />
+    </div>
+
+    <div class="btn-row">
+      <button id="btn-reset" type="button">Reset</button>
+      <button id="btn-wire" type="button">Wire</button>
+    </div>
+  </div>
+
+  <div class="hint">1 dedo: girar · pellizcar: zoom · 2 dedos: pan</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const loaderEl = document.getElementById('loader');
+    const loaderMsg = document.getElementById('loader-msg');
+    const errorBox = document.getElementById('error-box');
+    const errorDetail = document.getElementById('error-detail');
+
+    function showError(msg) {
+      loaderEl.classList.add('hidden');
+      errorDetail.textContent = msg || 'Error desconocido';
+      errorBox.classList.add('visible');
+    }
+
+    if (location.protocol === 'file:') {
+      showError('Estás abriendo el archivo como file://. En el móvil y en el PC hay que usar un servidor local (http://...).');
+      throw new Error('file:// blocked');
+    }
+
+    const container = document.getElementById('canvas-container');
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+      (navigator.maxTouchPoints > 1 && window.innerWidth < 900);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f1115);
+    scene.fog = new THREE.Fog(0x0f1115, 3, 12);
+
+    const camera = new THREE.PerspectiveCamera(
+      isMobile ? 45 : 40,
+      window.innerWidth / window.innerHeight,
+      0.01,
+      30
+    );
+    camera.position.set(0.5, 0.3, 0.6);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isMobile,
+      powerPreference: 'high-performance',
+      alpha: false
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = !isMobile;
+    if (!isMobile) {
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
+    container.appendChild(renderer.domElement);
+
+    // Evitar gestos del navegador sobre el canvas
+    renderer.domElement.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
+    renderer.domElement.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    } catch (e) {}
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 0.18;
+    controls.maxDistance = 3;
+    controls.target.set(0, 0.1, 0);
+    controls.enablePan = true;
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN
+    };
+    controls.rotateSpeed = isMobile ? 0.7 : 1;
+    controls.zoomSpeed = isMobile ? 0.8 : 1;
+
+    scene.add(new THREE.HemisphereLight(0xc8d4e8, 0x1a1c22, 0.6));
+
+    const key = new THREE.DirectionalLight(0xffffff, 1.4);
+    key.position.set(2, 3.5, 2);
+    if (!isMobile) {
+      key.castShadow = true;
+      key.shadow.mapSize.set(512, 512);
+      key.shadow.camera.near = 0.3;
+      key.shadow.camera.far = 10;
+      key.shadow.camera.left = -1.2;
+      key.shadow.camera.right = 1.2;
+      key.shadow.camera.top = 1.2;
+      key.shadow.camera.bottom = -1.2;
+    }
+    scene.add(key);
+
+    const fill = new THREE.DirectionalLight(0x8ab4f8, 0.5);
+    fill.position.set(-2, 1.2, -1.5);
+    scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0xffe0b0, 0.35);
+    rim.position.set(0, 1, -2.5);
+    scene.add(rim);
+
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(2, isMobile ? 32 : 64),
+      new THREE.MeshStandardMaterial({ color: 0x16181e, metalness: 0.1, roughness: 0.92 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = 0;
+    ground.receiveShadow = !isMobile;
+    scene.add(ground);
+
+    let model = null;
+    let autoRotate = true;
+    let speed = 0.5;
+    let wireframe = false;
+
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
+      './big-brake-kit.glb',
+      function (gltf) {
+        model = gltf.scene;
+
+        const box = new THREE.Box3().setFromObject(model);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+
+        model.position.x -= center.x;
+        model.position.z -= center.z;
+        model.position.y -= box.min.y;
+
+        model.traverse(function (child) {
+          if (child.isMesh) {
+            child.castShadow = !isMobile;
+            child.receiveShadow = !isMobile;
+            if (child.material) {
+              const mats = Array.isArray(child.material) ? child.material : [child.material];
+              mats.forEach(function (m) {
+                if (m) m.envMapIntensity = 1.1;
+              });
+            }
+          }
+        });
+
+        scene.add(model);
+
+        const maxDim = Math.max(size.x, size.y, size.z) || 0.4;
+        const dist = maxDim * (isMobile ? 2.2 : 1.9);
+        camera.position.set(dist * 0.75, dist * 0.5, dist * 0.9);
+        controls.target.set(0, size.y * 0.35, 0);
+        controls.update();
+
+        loaderEl.classList.add('hidden');
+      },
+      function (xhr) {
+        if (xhr.total) {
+          const pct = Math.round((xhr.loaded / xhr.total) * 100);
+          loaderMsg.textContent = 'Cargando modelo… ' + pct + '%';
+        }
+      },
+      function (err) {
+        console.error(err);
+        showError(
+          'No se pudo cargar big-brake-kit.glb. ' +
+          'Abre la página por http:// (servidor local), no el archivo HTML directo, y comprueba que el .glb está en la misma carpeta.'
+        );
+      }
+    );
+
+    document.getElementById('btn-auto').addEventListener('click', function () {
+      autoRotate = !autoRotate;
+      this.textContent = autoRotate ? 'ON' : 'OFF';
+      this.classList.toggle('active', autoRotate);
+    });
+
+    document.getElementById('speed').addEventListener('input', function (e) {
+      speed = parseFloat(e.target.value);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', function () {
+      if (!model) return;
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z) || 0.4;
+      const dist = maxDim * (isMobile ? 2.2 : 1.9);
+      camera.position.set(dist * 0.75, dist * 0.5, dist * 0.9);
+      controls.target.set(0, size.y * 0.35, 0);
+      controls.update();
+    });
+
+    document.getElementById('btn-wire').addEventListener('click', function () {
+      wireframe = !wireframe;
+      if (model) {
+        model.traverse(function (child) {
+          if (child.isMesh && child.material) {
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach(function (m) {
+              if (m) m.wireframe = wireframe;
+            });
+          }
+        });
+      }
+      this.classList.toggle('active', wireframe);
+    });
+
+    function onResize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', function () {
+      setTimeout(onResize, 200);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      if (model && autoRotate) {
+        model.rotation.y += dt * speed;
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
