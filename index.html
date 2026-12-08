@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0c0e12" />
+  <title>AutoDiag Pro - Sistema de Frenos 3D</title>
+  <style>
+    :root {
+      --bg: #0c0e12;
+      --panel: #141820;
+      --panel-2: #1a1f2a;
+      --border: rgba(255,255,255,0.09);
+      --text: #e8eaed;
+      --muted: #9aa0a6;
+      --accent: #ff5a3c;
+      --accent-2: #ff8a3d;
+      --ok: #34c759;
+      --warn: #ffb020;
+      --danger: #ff453a;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bot: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --topbar-h: 52px;
+      --tabbar-h: 54px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; }
+
+    .app {
+      display: grid;
+      grid-template-rows: calc(var(--topbar-h) + var(--safe-top)) 1fr;
+      height: 100%;
+      width: 100%;
+    }
+
+    /* ===== TOPBAR ===== */
+    .topbar {
+      display: flex; align-items: center; gap: 8px;
+      padding: var(--safe-top) max(10px, var(--safe-right)) 0 max(10px, var(--safe-left));
+      height: calc(var(--topbar-h) + var(--safe-top));
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      z-index: 30;
+    }
+    .logo {
+      font-weight: 700; font-size: 13px; letter-spacing: -0.02em;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .logo span { color: var(--accent); }
+    .search {
+      flex: 1; min-width: 0; max-width: 220px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    .search:focus { border-color: var(--accent); }
+    .top-actions {
+      display: flex; gap: 5px; margin-left: auto;
+      overflow-x: auto; -webkit-overflow-scrolling: touch;
+      max-width: 55%;
+      scrollbar-width: none;
+    }
+    .top-actions::-webkit-scrollbar { display: none; }
+    .top-actions button {
+      flex-shrink: 0;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+      min-height: 34px;
+    }
+    .top-actions button.active {
+      background: rgba(255,90,60,0.2);
+      border-color: var(--accent);
+      color: #ffb4a4;
+    }
+
+    /* ===== MAIN ===== */
+    .main {
+      display: grid;
+      grid-template-columns: 200px 1fr 290px;
+      min-height: 0;
+      height: 100%;
+    }
+
+    .parts {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .parts h3, .panel-title {
+      font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--muted); margin-bottom: 8px;
+    }
+    .part-item {
+      display: block; width: 100%; text-align: left;
+      padding: 10px; border-radius: 8px; margin-bottom: 4px;
+      font-size: 12px; line-height: 1.3;
+      border: 1px solid transparent; color: var(--text);
+    }
+    .part-item:active, .part-item:hover { background: var(--panel-2); }
+    .part-item.active {
+      background: rgba(255,90,60,0.14);
+      border-color: rgba(255,90,60,0.35);
+      color: #ffc2b3;
+    }
+    .tag {
+      display: inline-block; font-size: 10px;
+      padding: 2px 6px; border-radius: 4px; margin-top: 4px;
+    }
+    .tag.ok { background: rgba(52,199,89,0.15); color: var(--ok); }
+    .tag.warn { background: rgba(255,176,32,0.15); color: var(--warn); }
+    .tag.danger { background: rgba(255,69,58,0.15); color: var(--danger); }
+
+    .viewer-wrap {
+      position: relative;
+      min-height: 0;
+      background: #0a0c10;
+    }
+    #viewer { position: absolute; inset: 0; }
+    canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; }
+
+    .badge-top {
+      position: absolute; top: 10px; left: 10px;
+      background: rgba(20,24,32,0.92);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 10px; color: var(--muted);
+      z-index: 5; pointer-events: none;
+      max-width: calc(100% - 20px);
+    }
+    .badge-top strong { color: var(--accent-2); }
+    .badge-alert {
+      position: absolute; bottom: 12px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255,69,58,0.16);
+      border: 1px solid rgba(255,69,58,0.4);
+      color: #ff8f87;
+      border-radius: 20px;
+      padding: 7px 12px;
+      font-size: 11px; font-weight: 600;
+      z-index: 5; white-space: nowrap;
+      pointer-events: none;
+      max-width: calc(100% - 24px);
+      overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .right {
+      display: flex; flex-direction: column;
+      min-height: 0;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .ai {
+      border-bottom: 1px solid var(--border);
+      padding: 12px;
+      display: flex; flex-direction: column;
+      min-height: 0; max-height: 42%;
+    }
+    .ai h3 { font-size: 13px; margin-bottom: 8px; }
+    .chat {
+      flex: 1; overflow-y: auto; display: flex; flex-direction: column;
+      gap: 7px; margin-bottom: 8px; min-height: 60px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .bubble {
+      max-width: 95%; padding: 8px 10px; border-radius: 10px;
+      font-size: 12px; line-height: 1.4;
+    }
+    .bubble.bot { background: var(--panel-2); align-self: flex-start; border: 1px solid var(--border); }
+    .bubble.user { background: rgba(255,90,60,0.18); align-self: flex-end; border: 1px solid rgba(255,90,60,0.3); }
+    .chat-actions { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+    .chat-actions button {
+      font-size: 11px; padding: 7px 10px; border-radius: 16px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      min-height: 32px;
+    }
+    .chat-input { display: flex; gap: 6px; }
+    .chat-input input {
+      flex: 1; background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 10px; font-size: 13px; outline: none;
+    }
+    .chat-input input:focus { border-color: var(--accent); }
+    .chat-input button {
+      background: var(--accent); color: #fff; border-radius: 8px;
+      padding: 0 14px; font-weight: 600; font-size: 13px; min-width: 64px;
+    }
+
+    .ficha { padding: 10px 12px; border-bottom: 1px solid var(--border); overflow-y: auto; }
+    .ficha h3 { font-size: 13px; margin-bottom: 6px; }
+    .ficha .empty { color: var(--muted); font-size: 12px; }
+    .ficha-grid { display: grid; grid-template-columns: 80px 1fr; gap: 5px 8px; font-size: 12px; }
+    .ficha-grid dt { color: var(--muted); }
+
+    .metrics {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
+    }
+    .metric {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 9px;
+    }
+    .metric .label { font-size: 10px; color: var(--muted); }
+    .metric .value { font-size: 15px; font-weight: 700; }
+    .metric .value.danger { color: var(--danger); }
+    .metric .value.warn { color: var(--warn); }
+
+    .history { padding: 10px 12px; overflow-y: auto; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; }
+    .history h3 { font-size: 11px; margin-bottom: 8px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    details {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 8px; margin-bottom: 6px; overflow: hidden;
+    }
+    summary {
+      padding: 10px 12px; font-size: 12px; font-weight: 600;
+      cursor: pointer; list-style: none;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary .count {
+      font-size: 10px; background: rgba(255,69,58,0.2); color: var(--danger);
+      padding: 2px 7px; border-radius: 10px;
+    }
+    details[open] summary { border-bottom: 1px solid var(--border); }
+    .hist-body { padding: 8px 12px 10px; font-size: 12px; color: var(--muted); line-height: 1.4; }
+    .hist-body strong { color: var(--warn); }
+
+    #loader {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px;
+      background: #0a0c10; z-index: 10; transition: opacity 0.3s;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    .spinner {
+      width: 36px; height: 36px;
+      border: 3px solid rgba(255,255,255,0.1);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ===== MOBILE TAB BAR ===== */
+    .tabbar {
+      display: none;
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      height: calc(var(--tabbar-h) + var(--safe-bot));
+      padding-bottom: var(--safe-bot);
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      z-index: 40;
+      grid-template-columns: repeat(4, 1fr);
+    }
+    .tabbar button {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 3px; font-size: 10px; color: var(--muted);
+      min-height: var(--tabbar-h);
+    }
+    .tabbar button.active { color: var(--accent-2); }
+    .tabbar .ico { font-size: 18px; line-height: 1; }
+
+    .mobile-panel {
+      display: none;
+      position: fixed;
+      left: 0; right: 0;
+      top: calc(var(--topbar-h) + var(--safe-top));
+      bottom: calc(var(--tabbar-h) + var(--safe-bot));
+      background: var(--panel);
+      z-index: 25;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 12px;
+    }
+    .mobile-panel.open { display: block; }
+
+    /* ===== RESPONSIVE ===== */
+    @media (max-width: 980px) {
+      .main { grid-template-columns: 1fr; }
+      .parts, .right { display: none; }
+      .tabbar { display: grid; }
+      .viewer-wrap {
+        /* deja espacio para tabbar */
+        bottom: 0;
+      }
+      .app {
+        grid-template-rows: calc(var(--topbar-h) + var(--safe-top)) 1fr;
+        padding-bottom: calc(var(--tabbar-h) + var(--safe-bot));
+      }
+      .main { height: 100%; }
+      .badge-alert { bottom: 10px; font-size: 10px; padding: 6px 10px; }
+      .top-actions { max-width: 48%; }
+      .search { max-width: 120px; font-size: 12px; padding: 7px 8px; }
+    }
+    @media (max-width: 420px) {
+      .logo { font-size: 11px; max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+      .top-actions button { padding: 6px 7px; font-size: 10px; }
+    }
+    @media (min-width: 981px) {
+      .tabbar, .mobile-panel { display: none !important; }
+    }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="logo">AutoDiag <span>Pro</span></div>
+      <input class="search" id="search" type="search" placeholder="Buscar…" autocomplete="off" />
+      <div class="top-actions">
+        <button type="button" id="btn-explode">Explotada</button>
+        <button type="button" id="btn-clip">Corte</button>
+        <button type="button" id="btn-auto" class="active">Rotar</button>
+        <button type="button" id="btn-brake">Frenar</button>
+        <button type="button" id="btn-reset">Reset</button>
+      </div>
+    </header>
+
+    <div class="main">
+      <aside class="parts" id="parts-desktop">
+        <h3>Piezas del sistema</h3>
+        <div id="parts-list"></div>
+      </aside>
+
+      <div class="viewer-wrap">
+        <div id="viewer"></div>
+        <div class="badge-top"><strong>MODELO REAL GLB</strong> · Disco + Pinza</div>
+        <div class="badge-alert">⚠ Pastilla de Freno Desgastada</div>
+        <div id="loader">
+          <div class="spinner"></div>
+          <div style="font-size:13px;color:#9aa0a6">Cargando modelo 3D…</div>
+        </div>
+      </div>
+
+      <aside class="right" id="right-desktop">
+        <section class="ai">
+          <h3>AI Assistant</h3>
+          <div class="chat" id="chat"></div>
+          <div class="chat-actions">
+            <button type="button" data-q="¿Es seguro conducir así?">¿Es seguro conducir así?</button>
+            <button type="button" data-q="rechinan al frenar">Rechinan al frenar</button>
+          </div>
+          <div class="chat-input">
+            <input id="chat-in" type="text" placeholder="Describe un síntoma…" />
+            <button type="button" id="chat-send">Enviar</button>
+          </div>
+        </section>
+        <section class="ficha" id="ficha">
+          <h3>Ficha de pieza</h3>
+          <p class="empty">Selecciona una pieza en la lista o en el modelo 3D.</p>
+        </section>
+        <section class="metrics">
+          <div class="metric"><div class="label">Grosor pastilla</div><div class="value danger" id="m-pad">3.0 mm</div></div>
+          <div class="metric"><div class="label">Grosor disco</div><div class="value warn" id="m-disc">25.4 mm</div></div>
+          <div class="metric"><div class="label">Temp. freno</div><div class="value" id="m-temp">187 °C</div></div>
+          <div class="metric"><div class="label">Vida útil pastilla</div><div class="value danger" id="m-life">12 %</div></div>
+        </section>
+        <section class="history">
+          <h3>Historial de diagnóstico</h3>
+          <details open>
+            <summary>Frenos <span class="count">1 Aviso</span></summary>
+            <div class="hist-body"><strong>Pastilla de Freno Desgastada</strong> — Cambiar en los próximos 500 km.</div>
+          </details>
+          <details>
+            <summary>Servicios Pendientes</summary>
+            <div class="hist-body">Cambio de pastillas delanteras · Purga de líquido · Inspección de discos.</div>
+          </details>
+          <details>
+            <summary>Historial de Uso</summary>
+            <div class="hist-body">Últimos 12 meses: 18.400 km · Uso mixto · Frenadas fuertes frecuentes.</div>
+          </details>
+          <details>
+            <summary>Servicios Previos</summary>
+            <div class="hist-body">2025-03 Pastillas traseras · 2024-11 Líquido DOT 4 · 2024-06 Discos rectificados</div>
+          </details>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Paneles móviles -->
+  <div class="mobile-panel" id="mp-parts">
+    <div class="panel-title">Piezas del sistema</div>
+    <div id="parts-list-m"></div>
+  </div>
+  <div class="mobile-panel" id="mp-ai">
+    <div class="panel-title">AI Assistant</div>
+    <div class="chat" id="chat-m" style="max-height:40vh;margin-bottom:10px"></div>
+    <div class="chat-actions">
+      <button type="button" data-q="¿Es seguro conducir así?">¿Es seguro conducir así?</button>
+      <button type="button" data-q="rechinan al frenar">Rechinan al frenar</button>
+      <button type="button" data-q="vibra el pedal">Vibra el pedal</button>
+    </div>
+    <div class="chat-input" style="margin-top:8px">
+      <input id="chat-in-m" type="text" placeholder="Describe un síntoma…" />
+      <button type="button" id="chat-send-m">Enviar</button>
+    </div>
+    <div class="ficha" id="ficha-m" style="margin-top:14px;border:1px solid var(--border);border-radius:10px">
+      <h3>Ficha de pieza</h3>
+      <p class="empty">Selecciona una pieza.</p>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mp-diag">
+    <div class="panel-title">Diagnóstico</div>
+    <div class="metrics" style="padding:0;margin-bottom:12px">
+      <div class="metric"><div class="label">Grosor pastilla</div><div class="value danger" id="m-pad-m">3.0 mm</div></div>
+      <div class="metric"><div class="label">Grosor disco</div><div class="value warn" id="m-disc-m">25.4 mm</div></div>
+      <div class="metric"><div class="label">Temp. freno</div><div class="value" id="m-temp-m">187 °C</div></div>
+      <div class="metric"><div class="label">Vida útil pastilla</div><div class="value danger" id="m-life-m">12 %</div></div>
+    </div>
+    <div class="history" style="padding:0">
+      <details open>
+        <summary>Frenos <span class="count">1 Aviso</span></summary>
+        <div class="hist-body"><strong>Pastilla de Freno Desgastada</strong> — Cambiar en los próximos 500 km. Grosor actual 3.0 mm.</div>
+      </details>
+      <details>
+        <summary>Servicios Pendientes</summary>
+        <div class="hist-body">Cambio de pastillas delanteras · Purga de líquido · Inspección de discos.</div>
+      </details>
+      <details>
+        <summary>Historial de Uso</summary>
+        <div class="hist-body">Últimos 12 meses: 18.400 km · Uso mixto.</div>
+      </details>
+      <details>
+        <summary>Servicios Previos</summary>
+        <div class="hist-body">2025-03 Pastillas traseras · 2024-11 Líquido DOT 4</div>
+      </details>
+    </div>
+  </div>
+
+  <nav class="tabbar" id="tabbar">
+    <button type="button" class="active" data-tab="view"><span class="ico">⬤</span>3D</button>
+    <button type="button" data-tab="parts"><span class="ico">☰</span>Piezas</button>
+    <button type="button" data-tab="ai"><span class="ico">✦</span>IA</button>
+    <button type="button" data-tab="diag"><span class="ico">◉</span>Diag</button>
+  </nav>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const PARTS = [
+      { id: 'disco', name: 'Disco / Rotor Ventilado Perforado 300mm', status: 'warn', tag: 'Desgaste medio',
+        code: 'BRK-DISC-300', material: 'Hierro fundido ventilado', measures: 'Ø 300 mm · Orig. 28 mm / actual 25.4 mm', state: 'Desgaste medio' },
+      { id: 'pinza', name: 'Pinza de Freno (Cáliper) Roja', status: 'ok', tag: 'OK',
+        code: 'BRK-CAL-6P', material: 'Aluminio / hierro', measures: '6 pistones', state: 'OK' },
+      { id: 'pastilla-int', name: 'Pastilla Interior', status: 'danger', tag: 'Cambiar ya',
+        code: 'BRK-PAD-IN', material: 'Compuesto cerámico', measures: 'Orig. 12 mm / actual 3.0 mm', state: 'Desgastada — Cambiar ya' },
+      { id: 'pastilla-ext', name: 'Pastilla Exterior', status: 'danger', tag: 'Cambiar ya',
+        code: 'BRK-PAD-OUT', material: 'Compuesto cerámico', measures: 'Orig. 12 mm / actual 3.1 mm', state: 'Desgastada — Cambiar ya' },
+      { id: 'piston', name: 'Pistón de Pinza', status: 'ok', tag: 'OK',
+        code: 'BRK-PST', material: 'Acero cromado', measures: 'Ø estándar', state: 'OK' },
+      { id: 'pasadores', name: 'Pasadores Guía + Cubrepolvos', status: 'ok', tag: 'OK',
+        code: 'BRK-PIN', material: 'Acero + goma', measures: 'Par', state: 'OK' },
+      { id: 'soporte', name: 'Soporte / Portapinza', status: 'ok', tag: 'OK',
+        code: 'BRK-BRK', material: 'Hierro fundido', measures: '—', state: 'OK' },
+      { id: 'purga', name: 'Tornillo de Purga', status: 'ok', tag: 'OK',
+        code: 'BRK-BLD', material: 'Acero', measures: 'M10', state: 'OK' },
+      { id: 'buje', name: 'Buje / Maza con 5 Birlos', status: 'ok', tag: 'OK',
+        code: 'BRK-HUB5', material: 'Acero forjado', measures: '5 birlos', state: 'OK' },
+      { id: 'liquido', name: 'Líquido de Frenos', status: 'warn', tag: 'Revisar',
+        code: 'DOT-4', material: 'DOT 4', measures: 'Nivel OK · humedad ↑', state: 'Cambiar en ~6 meses' }
+    ];
+
+    let selectedId = null;
+    const partsList = document.getElementById('parts-list');
+    const partsListM = document.getElementById('parts-list-m');
+    const fichaEl = document.getElementById('ficha');
+    const fichaM = document.getElementById('ficha-m');
+
+    function partButton(p) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'part-item' + (selectedId === p.id ? ' active' : '');
+      btn.dataset.id = p.id;
+      btn.innerHTML = `${p.name}<br><span class="tag ${p.status}">${p.tag}</span>`;
+      btn.addEventListener('click', () => selectPart(p.id, true));
+      return btn;
+    }
+
+    function renderParts(filter = '') {
+      const q = filter.trim().toLowerCase();
+      const filtered = PARTS.filter(p => !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q));
+      partsList.innerHTML = '';
+      partsListM.innerHTML = '';
+      filtered.forEach(p => {
+        partsList.appendChild(partButton(p));
+        partsListM.appendChild(partButton(p));
+      });
+    }
+    renderParts();
+    document.getElementById('search').addEventListener('input', e => renderParts(e.target.value));
+
+    function showFicha(p) {
+      const html = `<h3>${p.name}</h3>
+        <dl class="ficha-grid">
+          <dt>Código</dt><dd>${p.code}</dd>
+          <dt>Material</dt><dd>${p.material}</dd>
+          <dt>Medidas</dt><dd>${p.measures}</dd>
+          <dt>Estado</dt><dd>${p.state}</dd>
+        </dl>`;
+      fichaEl.innerHTML = html;
+      fichaM.innerHTML = html;
+    }
+
+    // ===== Three.js =====
+    const container = document.getElementById('viewer');
+    const loaderEl = document.getElementById('loader');
+    const isMobile = () => window.matchMedia('(max-width: 980px)').matches ||
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a0c10);
+    scene.fog = new THREE.Fog(0x0a0c10, 3.5, 12);
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 40);
+    camera.position.set(0.5, 0.3, 0.58);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isMobile(),
+      powerPreference: 'high-performance',
+      alpha: false
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile() ? 1.5 : 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.shadowMap.enabled = !isMobile();
+    if (!isMobile()) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    renderer.domElement.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+    renderer.domElement.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    } catch (_) {}
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 0.18;
+    controls.maxDistance = 3.2;
+    controls.target.set(0, 0.08, 0);
+    controls.enablePan = true;
+    controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    controls.rotateSpeed = isMobile() ? 0.75 : 1;
+    controls.zoomSpeed = isMobile() ? 0.85 : 1;
+
+    scene.add(new THREE.HemisphereLight(0xc8d4e8, 0x1a1c22, 0.6));
+    const key = new THREE.DirectionalLight(0xffffff, 1.4);
+    key.position.set(2, 3.2, 2);
+    if (!isMobile()) {
+      key.castShadow = true;
+      key.shadow.mapSize.set(512, 512);
+      key.shadow.camera.near = 0.3;
+      key.shadow.camera.far = 10;
+      key.shadow.camera.left = key.shadow.camera.bottom = -1.3;
+      key.shadow.camera.right = key.shadow.camera.top = 1.3;
+    }
+    scene.add(key);
+    scene.add(new THREE.DirectionalLight(0x8ab4f8, 0.5).position.set(-2, 1.2, -1.5));
+    scene.add(new THREE.DirectionalLight(0xffe0b0, 0.35).position.set(0, 1, -2.2));
+
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(2, isMobile() ? 32 : 64),
+      new THREE.MeshStandardMaterial({ color: 0x12151c, metalness: 0.1, roughness: 0.92 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = !isMobile();
+    scene.add(ground);
+
+    const clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+    renderer.localClippingEnabled = false;
+
+    let model = null;
+    const modelRoot = new THREE.Group();
+    scene.add(modelRoot);
+    let meshes = [];
+    let autoRotate = true;
+    let explodeOn = false;
+    let clipOn = false;
+    let braking = false;
+    let spinSpeed = 0.5;
+    let heat = 0;
+    const originalMats = new Map();
+    const explodeOffsets = new Map();
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    function resize() {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (!w || !h) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      // En móvil vertical, aleja un poco la cámara si el modelo ya está cargado
+      if (model && isMobile() && h > w) {
+        // portrait: un poco más lejos
+      }
+    }
+    window.addEventListener('resize', resize);
+    window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+
+    function frameModel() {
+      if (!model) return;
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z) || 0.4;
+      const portrait = window.innerHeight > window.innerWidth;
+      const factor = isMobile() ? (portrait ? 2.6 : 2.2) : 1.95;
+      const dist = maxDim * factor;
+      camera.position.set(dist * 0.78, dist * 0.5, dist * 0.92);
+      controls.target.set(0, size.y * 0.32, 0);
+      controls.update();
+    }
+
+    new GLTFLoader().load(
+      './big-brake-kit.glb',
+      (gltf) => {
+        model = gltf.scene;
+        const box = new THREE.Box3().setFromObject(model);
+        const center = box.getCenter(new THREE.Vector3());
+        model.position.sub(center);
+        model.position.y -= (box.min.y - center.y);
+
+        model.traverse((ch) => {
+          if (!ch.isMesh) return;
+          ch.castShadow = !isMobile();
+          ch.receiveShadow = !isMobile();
+          meshes.push(ch);
+          if (ch.material) {
+            const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+            mats.forEach((m) => {
+              if (!m) return;
+              originalMats.set(m.uuid, {
+                color: m.color ? m.color.clone() : null,
+                emissive: m.emissive ? m.emissive.clone() : null,
+                emissiveIntensity: m.emissiveIntensity || 0
+              });
+              m.envMapIntensity = 1.1;
+            });
+          }
+          const wp = new THREE.Vector3();
+          ch.getWorldPosition(wp);
+          explodeOffsets.set(ch.uuid, {
+            base: ch.position.clone(),
+            dir: new THREE.Vector3(wp.x, wp.y * 0.25, wp.z).normalize().multiplyScalar(0.07 + Math.random() * 0.05)
+          });
+        });
+
+        modelRoot.add(model);
+        frameModel();
+        resize();
+        loaderEl.classList.add('hidden');
+      },
+      undefined,
+      (err) => {
+        console.error(err);
+        loaderEl.innerHTML = '<div style="color:#ff8f87;font-size:13px;text-align:center;padding:16px">No se pudo cargar <b>big-brake-kit.glb</b>.<br>Súbelo junto a este HTML en GitHub.</div>';
+      }
+    );
+
+    function classifyHit(point) {
+      const p = point;
+      if (p.y < 0.05 && (Math.abs(p.x) > 0.08 || Math.abs(p.z) > 0.12)) return 'pinza';
+      const r = Math.sqrt(p.x * p.x + p.z * p.z);
+      if (r < 0.08) return 'buje';
+      if (p.y < 0.1 && r > 0.1 && r < 0.2) return 'pastilla-int';
+      return 'disco';
+    }
+
+    function clearHighlight() {
+      meshes.forEach((ch) => {
+        if (!ch.material) return;
+        const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+        mats.forEach((m) => {
+          const o = originalMats.get(m.uuid);
+          if (!o) return;
+          if (o.color && m.color) m.color.copy(o.color);
+          if (m.emissive && o.emissive) m.emissive.copy(o.emissive);
+          m.emissiveIntensity = o.emissiveIntensity;
+        });
+      });
+    }
+
+    function highlightPart(id) {
+      clearHighlight();
+      meshes.forEach((ch) => {
+        const wp = new THREE.Vector3();
+        ch.getWorldPosition(wp);
+        const zone = classifyHit(modelRoot.worldToLocal(wp.clone()));
+        const match =
+          (id === 'disco' && zone === 'disco') ||
+          (id === 'pinza' && zone === 'pinza') ||
+          (id === 'buje' && zone === 'buje') ||
+          ((id === 'pastilla-int' || id === 'pastilla-ext') && (zone === 'pastilla-int' || zone === 'pinza')) ||
+          (['piston','pasadores','soporte','purga'].includes(id) && zone === 'pinza') ||
+          id === 'liquido';
+        if (!match || !ch.material) return;
+        const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+        mats.forEach((m) => {
+          if (!m.emissive) return;
+          m.emissive.setHex(0xff5a3c);
+          m.emissiveIntensity = 0.55;
+        });
+      });
+    }
+
+    function focusPart(id) {
+      const targets = {
+        disco: new THREE.Vector3(0, 0.1, 0),
+        pinza: new THREE.Vector3(0.05, 0.02, 0.16),
+        'pastilla-int': new THREE.Vector3(0.04, 0.03, 0.14),
+        'pastilla-ext': new THREE.Vector3(0.04, 0.03, 0.14),
+        buje: new THREE.Vector3(0, 0.08, 0),
+        piston: new THREE.Vector3(0.05, 0.04, 0.15),
+        pasadores: new THREE.Vector3(0.06, 0.05, 0.13),
+        soporte: new THREE.Vector3(0.05, 0.02, 0.16),
+        purga: new THREE.Vector3(0.07, 0.06, 0.14),
+        liquido: new THREE.Vector3(0, 0.1, 0)
+      };
+      const t = targets[id] || new THREE.Vector3(0, 0.08, 0);
+      controls.target.copy(t);
+      const dir = camera.position.clone().sub(controls.target).normalize();
+      const dist = isMobile() ? 0.62 : 0.52;
+      camera.position.copy(controls.target).add(dir.multiplyScalar(dist));
+      controls.update();
+    }
+
+    function selectPart(id, focus) {
+      selectedId = id;
+      renderParts(document.getElementById('search').value);
+      const p = PARTS.find(x => x.id === id);
+      if (p) showFicha(p);
+      highlightPart(id);
+      if (focus) {
+        focusPart(id);
+        // En móvil, volver al visor 3D al seleccionar pieza
+        if (isMobile()) setTab('view');
+      }
+    }
+
+    function onPointer(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const cx = event.clientX ?? event.touches?.[0]?.clientX;
+      const cy = event.clientY ?? event.touches?.[0]?.clientY;
+      if (cx == null) return;
+      pointer.x = ((cx - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((cy - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(meshes, true);
+      if (!hits.length) return;
+      const local = modelRoot.worldToLocal(hits[0].point.clone());
+      selectPart(classifyHit(local), false);
+    }
+    renderer.domElement.addEventListener('pointerdown', onPointer);
+
+    // Controles
+    const btnExplode = document.getElementById('btn-explode');
+    const btnClip = document.getElementById('btn-clip');
+    const btnAuto = document.getElementById('btn-auto');
+    const btnBrake = document.getElementById('btn-brake');
+    const btnReset = document.getElementById('btn-reset');
+
+    btnExplode.addEventListener('click', () => {
+      explodeOn = !explodeOn;
+      btnExplode.classList.toggle('active', explodeOn);
+      meshes.forEach((ch) => {
+        const off = explodeOffsets.get(ch.uuid);
+        if (!off) return;
+        ch.position.copy(explodeOn ? off.base.clone().add(off.dir) : off.base);
+      });
+    });
+
+    btnClip.addEventListener('click', () => {
+      clipOn = !clipOn;
+      btnClip.classList.toggle('active', clipOn);
+      renderer.localClippingEnabled = clipOn;
+      meshes.forEach((ch) => {
+        if (!ch.material) return;
+        const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+        mats.forEach((m) => { m.clippingPlanes = clipOn ? [clipPlane] : []; m.needsUpdate = true; });
+      });
+    });
+
+    btnAuto.addEventListener('click', () => {
+      autoRotate = !autoRotate;
+      btnAuto.classList.toggle('active', autoRotate);
+    });
+
+    btnBrake.addEventListener('click', () => {
+      braking = !braking;
+      btnBrake.classList.toggle('active', braking);
+      btnBrake.textContent = braking ? 'Girar' : 'Frenar';
+      if (braking) { autoRotate = true; btnAuto.classList.add('active'); }
+    });
+
+    btnReset.addEventListener('click', () => {
+      explodeOn = clipOn = braking = false;
+      heat = 0; spinSpeed = 0.5; autoRotate = true;
+      btnExplode.classList.remove('active');
+      btnClip.classList.remove('active');
+      btnBrake.classList.remove('active');
+      btnBrake.textContent = 'Frenar';
+      btnAuto.classList.add('active');
+      renderer.localClippingEnabled = false;
+      meshes.forEach((ch) => {
+        const off = explodeOffsets.get(ch.uuid);
+        if (off) ch.position.copy(off.base);
+        if (!ch.material) return;
+        const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+        mats.forEach((m) => {
+          m.clippingPlanes = [];
+          const o = originalMats.get(m.uuid);
+          if (o?.color && m.color) m.color.copy(o.color);
+          if (o?.emissive && m.emissive) m.emissive.copy(o.emissive);
+          if (o) m.emissiveIntensity = o.emissiveIntensity;
+        });
+      });
+      clearHighlight();
+      selectedId = null;
+      renderParts(document.getElementById('search').value);
+      fichaEl.innerHTML = '<h3>Ficha de pieza</h3><p class="empty">Selecciona una pieza.</p>';
+      fichaM.innerHTML = fichaEl.innerHTML;
+      frameModel();
+    });
+
+    // Chat
+    const chat = document.getElementById('chat');
+    const chatM = document.getElementById('chat-m');
+    function addBubble(text, who) {
+      [chat, chatM].forEach((el) => {
+        const d = document.createElement('div');
+        d.className = 'bubble ' + who;
+        d.textContent = text;
+        el.appendChild(d);
+        el.scrollTop = el.scrollHeight;
+      });
+    }
+    addBubble('¡Hola! Veo una alerta en el sistema de frenos. Las pastillas están al límite, ¿quieres que lo revise?', 'bot');
+
+    function aiReply(msg) {
+      const t = msg.toLowerCase();
+      let reply = 'Describe el síntoma con más detalle (ruido, vibración, pedal, etc.).';
+      let part = null;
+      if (/seguro|conducir|peligro/.test(t)) {
+        reply = 'No es recomendable conducir así mucho tiempo. Pastillas en 3.0 mm (límite). Cámbialas pronto.';
+        part = 'pastilla-int';
+      } else if (/rechina|chilla|ruido/.test(t)) {
+        reply = 'Rechinido al frenar: pastillas al límite o desgaste irregular. Resalto las pastillas.';
+        part = 'pastilla-int';
+      } else if (/vibra|vibración|tembla/.test(t)) {
+        reply = 'Vibración en el pedal: posible disco deformado/alabeado. Revisa el rotor.';
+        part = 'disco';
+      } else if (/esponjoso|blando|fondo/.test(t)) {
+        reply = 'Pedal esponjoso: aire en el circuito o líquido con humedad. Revisa purga y DOT 4.';
+        part = 'liquido';
+      } else if (/lado|se va|desvía|tira/.test(t)) {
+        reply = 'Se va de lado al frenar: pinza atascada o pasadores guía. Revisa la pinza.';
+        part = 'pinza';
+      } else if (/pastilla|desgast/.test(t)) {
+        reply = 'Pastillas al 12 % de vida útil. Cambia interior y exterior.';
+        part = 'pastilla-ext';
+      } else if (/disco|rotor/.test(t)) {
+        reply = 'Disco en 25.4 mm (orig. 28 mm). Desgaste medio; vigilar planitud.';
+        part = 'disco';
+      }
+      addBubble(reply, 'bot');
+      if (part) selectPart(part, true);
+    }
+
+    function sendChat(fromMobile) {
+      const input = document.getElementById(fromMobile ? 'chat-in-m' : 'chat-in');
+      const msg = input.value.trim();
+      if (!msg) return;
+      addBubble(msg, 'user');
+      input.value = '';
+      setTimeout(() => aiReply(msg), 300);
+    }
+    document.getElementById('chat-send').addEventListener('click', () => sendChat(false));
+    document.getElementById('chat-in').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(false); });
+    document.getElementById('chat-send-m').addEventListener('click', () => sendChat(true));
+    document.getElementById('chat-in-m').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(true); });
+    document.querySelectorAll('[data-q]').forEach(b => {
+      b.addEventListener('click', () => {
+        addBubble(b.dataset.q, 'user');
+        setTimeout(() => aiReply(b.dataset.q), 300);
+      });
+    });
+
+    // Tabs móviles
+    const panels = {
+      parts: document.getElementById('mp-parts'),
+      ai: document.getElementById('mp-ai'),
+      diag: document.getElementById('mp-diag')
+    };
+    function setTab(name) {
+      document.querySelectorAll('.tabbar button').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === name);
+      });
+      Object.keys(panels).forEach(k => panels[k].classList.toggle('open', k === name));
+      // view = ningún panel abierto
+      if (name === 'view') {
+        Object.values(panels).forEach(p => p.classList.remove('open'));
+      }
+      setTimeout(resize, 50);
+    }
+    document.querySelectorAll('.tabbar button').forEach(b => {
+      b.addEventListener('click', () => setTab(b.dataset.tab));
+    });
+
+    // Métricas
+    const metricIds = [
+      ['m-pad', 'm-pad-m'], ['m-disc', 'm-disc-m'],
+      ['m-temp', 'm-temp-m'], ['m-life', 'm-life-m']
+    ];
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+
+      if (modelRoot && autoRotate) {
+        if (braking) {
+          spinSpeed = Math.max(0, spinSpeed - dt * 0.45);
+          heat = Math.min(1, heat + dt * 0.35);
+          if (spinSpeed <= 0.001) {
+            spinSpeed = 0;
+            autoRotate = false;
+            btnAuto.classList.remove('active');
+          }
+        } else {
+          spinSpeed = Math.min(0.5, spinSpeed + dt * 0.2);
+          heat = Math.max(0, heat - dt * 0.15);
+        }
+        modelRoot.rotation.y += dt * spinSpeed;
+      }
+
+      if (heat > 0.01) {
+        meshes.forEach((ch) => {
+          if (!ch.material) return;
+          const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+          mats.forEach((m) => {
+            const o = originalMats.get(m.uuid);
+            if (!o?.color || !m.color) return;
+            m.color.copy(o.color).lerp(new THREE.Color(0xff4a2a), heat * 0.35);
+          });
+        });
+      }
+
+      const t = performance.now() * 0.001;
+      const pad = (3.0 + Math.sin(t * 0.7) * 0.02).toFixed(1) + ' mm';
+      const disc = (25.4 + Math.sin(t * 0.5) * 0.03).toFixed(1) + ' mm';
+      const temp = Math.round(187 + Math.sin(t * 1.2) * 4 + heat * 40) + ' °C';
+      const life = Math.max(11, Math.round(12 + Math.sin(t * 0.3) * 0.4)) + ' %';
+      document.getElementById('m-pad').textContent = pad;
+      document.getElementById('m-pad-m').textContent = pad;
+      document.getElementById('m-disc').textContent = disc;
+      document.getElementById('m-disc-m').textContent = disc;
+      document.getElementById('m-temp').textContent = temp;
+      document.getElementById('m-temp-m').textContent = temp;
+      document.getElementById('m-life').textContent = life;
+      document.getElementById('m-life-m').textContent = life;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    resize();
+    animate();
+  </script>
+</body>
+</html>
